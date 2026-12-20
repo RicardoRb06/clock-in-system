@@ -39,6 +39,23 @@ enum AuditAction {
   @@map("audit_action")
 }
 
+enum TopicStatus {
+  PENDING
+  AWAITING_CONFIRMATION
+  CONFIRMED
+
+  @@map("topic_status")
+}
+
+enum SubmissionStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  CANCELED
+
+  @@map("submission_status")
+}
+
 model User {
   id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name               String   @db.VarChar
@@ -55,14 +72,16 @@ model User {
   team        Team? @relation("TeamMembers", fields: [teamId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   managedTeam Team? @relation("TeamManager")
 
-  createdTerminals   TimeClockTerminal[] @relation("TerminalCreatedBy")
-  timeEntries        TimeEntry[]
-  auditLogs          AuditLog[]          @relation("AuditLogActor")
-  passwordResetCodes PasswordResetCode[]
-  createdTasks       Task[]              @relation("TaskCreatedBy")
-  completedTopics    TaskTopic[]         @relation("TaskTopicCompletedBy")
-  taskAssignments    TaskAssignee[]      @relation("TaskAssigneeUser")
-  assignedTasks      TaskAssignee[]      @relation("TaskAssigneeAssignedBy")
+  createdTerminals    TimeClockTerminal[]   @relation("TerminalCreatedBy")
+  timeEntries         TimeEntry[]
+  auditLogs           AuditLog[]            @relation("AuditLogActor")
+  passwordResetCodes  PasswordResetCode[]
+  createdTasks        Task[]                @relation("TaskCreatedBy")
+  assignedTopics      TaskTopic[]           @relation("TaskTopicAssignee")
+  topicSubmissions    TaskTopicSubmission[] @relation("TaskTopicSubmissionSubmittedBy")
+  reviewedSubmissions TaskTopicSubmission[] @relation("TaskTopicSubmissionReviewedBy")
+  taskAssignments     TaskAssignee[]        @relation("TaskAssigneeUser")
+  assignedTasks       TaskAssignee[]        @relation("TaskAssigneeAssignedBy")
 
   @@index([teamId])
   @@map("users")
@@ -169,19 +188,41 @@ model Task {
 }
 
 model TaskTopic {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  taskId      String    @map("task_id") @db.Uuid
-  title       String    @db.VarChar
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId      String      @map("task_id") @db.Uuid
+  title       String      @db.VarChar
   description String?
   position    Int
-  completedAt DateTime? @map("completed_at")
-  completedBy String?   @map("completed_by") @db.Uuid
+  assigneeId  String      @map("assignee_id") @db.Uuid
+  status      TopicStatus @default(PENDING)
 
-  task      Task  @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  completer User? @relation("TaskTopicCompletedBy", fields: [completedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  task     Task @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  assignee User @relation("TaskTopicAssignee", fields: [assigneeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  submissions TaskTopicSubmission[]
 
   @@index([taskId])
+  @@index([assigneeId])
   @@map("task_topics")
+}
+
+model TaskTopicSubmission {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  topicId     String           @map("topic_id") @db.Uuid
+  submittedBy String           @map("submitted_by") @db.Uuid
+  submittedAt DateTime         @default(now()) @map("submitted_at")
+  status      SubmissionStatus @default(PENDING)
+  reviewedBy  String?          @map("reviewed_by") @db.Uuid
+  reviewedAt  DateTime?        @map("reviewed_at")
+  reviewNote  String?          @map("review_note")
+
+  topic     TaskTopic @relation(fields: [topicId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  submitter User      @relation("TaskTopicSubmissionSubmittedBy", fields: [submittedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reviewer  User?     @relation("TaskTopicSubmissionReviewedBy", fields: [reviewedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([topicId, submittedAt])
+  @@index([submittedBy])
+  @@map("task_topic_submissions")
 }
 
 model TaskAssignee {
