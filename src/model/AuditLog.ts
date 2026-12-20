@@ -1,55 +1,76 @@
-export enum ACTION {
-    CLOCK_IN = "Registro de entrada",
-    CLOCK_OUT = "Registro de saída",
-    CREATE_USER = "Criar usuário",
-    USER_CREATED = "Usuário criado",
-    DELETE_USER = "Deletar usuário",
-    GENERATE_REPORT = "Gerar relatório"
+import { type Result, ok, err } from "../utils/result.js";
+import { AuditAction } from "./audit-action.js";
+import type { AuditEntity } from "./audit-entity.js";
+
+export type AuditValue = Record<string, unknown>;
+
+export interface AuditLogProps {
+    id: string;
+    actorUserId: string;
+    entity: AuditEntity;
+    entityId: string;
+    action: AuditAction;
+    oldValue: AuditValue | null;
+    newValue: AuditValue | null;
+    createdAt: Date;
 }
 
+export type CreateAuditLogInput = {
+    actorUserId: string;
+    entity: AuditEntity;
+    entityId: string;
+    action: AuditAction;
+    oldValue?: AuditValue | null;
+    newValue?: AuditValue | null;
+    now: Date;
+};
+
 export class AuditLog {
-    private _id: string;
-    private _userId: string;
-    private _action: ACTION;
-    private _dateHour: Date;
 
-    constructor(userId: string, action: ACTION) {
-        this._id = crypto.randomUUID();
-        this._userId = userId;
-        this._action = action;
-        this._dateHour = new Date();
-    }
-    
-    public get id(): string {
-        return this._id;
+    private constructor(private readonly props: AuditLogProps) {}
+
+    private validate(): Result<void> {
+        if (this.props.actorUserId.length === 0) return err(new Error("Autor da alteração é obrigatório."));
+        if (this.props.entityId.length === 0) return err(new Error("Registro alterado é obrigatório."));
+        if (this.props.action === AuditAction.CREATE && this.props.oldValue !== null) {
+            return err(new Error("Criação não pode ter valor anterior."));
+        }
+
+        return ok();
     }
 
-    public set id(id: string) {
-        this._id = id;
+    static create(input: CreateAuditLogInput): Result<AuditLog> {
+        const log = new AuditLog({
+            id: crypto.randomUUID(),
+            actorUserId: input.actorUserId,
+            entity: input.entity,
+            entityId: input.entityId,
+            action: input.action,
+            oldValue: input.oldValue ?? null,
+            newValue: input.newValue ?? null,
+            createdAt: input.now,
+        });
+
+        const validation = log.validate();
+        if (!validation.success) return err(validation.error);
+
+        return ok(log);
     }
 
-    public get userId(): string {
-        return this._userId;
+    static restore(props: AuditLogProps): AuditLog {
+        return new AuditLog(props);
     }
 
-    public get action(): ACTION {
-        return this._action;
+    get id() { return this.props.id; }
+    get actorUserId() { return this.props.actorUserId; }
+    get entity() { return this.props.entity; }
+    get entityId() { return this.props.entityId; }
+    get action() { return this.props.action; }
+    get oldValue() { return this.props.oldValue; }
+    get newValue() { return this.props.newValue; }
+    get createdAt() { return this.props.createdAt; }
+
+    toPersistence(): AuditLogProps {
+        return { ...this.props };
     }
-
-    public get dateHour(): Date {
-        return this._dateHour;
-    }
-
-    public set dateHour(dateHour: Date) {
-        this._dateHour = dateHour;
-    }
-
-    public static fromPersistance(data: { id: string, userId: string, action: ACTION, dateHour: Date }): AuditLog {
-        const log = new AuditLog(data.userId, data.action);
-        log.id = data.id;
-        log.dateHour = data.dateHour;
-
-        return log;
-    }
-
 }
