@@ -1,98 +1,155 @@
-export enum ROLES {
-    USER = "user",
-    ADMIN = "admin",
-    MODERATOR = "moderator",
-    TIME_CLOCK = "time clock",
+import { type Result, ok, err } from "../utils/result.js";
+import { UserRole } from "./role.js";
+
+export interface UserProps {
+    id: string;
+    name: string;
+    email: string;
+    registration: string;
+    passwordHash: string;
+    role: UserRole;
+    teamId: string | null;
+    mustChangePassword: boolean;
+    isActive: boolean;
+    createdAt: Date;
+    updatedAt: Date;
 }
 
-export enum CATEGORY {
-    SOCCER_2D = "soccer 2D",
-    LINE_CHASER = "line chaser",
-    COMBAT = "combat",
-    SUMO = "sumo",
-    MARKETING = "marketing"
-}
+export type CreateUserInput = {
+    name: string;
+    email: string;
+    registration: string;
+    passwordHash: string;
+    role?: UserRole;
+    teamId?: string | null;
+    now: Date;
+};
+
+export type UpdateUserProfileInput = Partial<Pick<UserProps, "name" | "email" | "registration">>;
 
 export class User {
-    private _id: string;
-    private _name: string;
-    private _passwordHash: string;
-    private _isWorking: boolean;
-    private _isActive: boolean;
-    private _role: ROLES;
-    private _category: CATEGORY | null;
 
-    constructor(name: string, passwordHash: string, category?: string) {
-        this._id = crypto.randomUUID();
-        this._name = name;
-        this._passwordHash = passwordHash;
-        this._isWorking = false;
-        this._isActive = true;
-        this._role = ROLES.USER;
-        this._category = category as CATEGORY ?? null;
+    private constructor(private props: UserProps) {}
+
+    private validate(): Result<void> {
+        if (this.props.name.length === 0) return err(new Error("Nome é obrigatório."));
+        if (this.props.email.length === 0) return err(new Error("E-mail é obrigatório."));
+        if (this.props.registration.length === 0) return err(new Error("Matrícula é obrigatória."));
+        if (this.props.passwordHash.length === 0) return err(new Error("Senha é obrigatória."));
+        if (this.props.role === UserRole.COORDINATOR && this.props.teamId !== null) {
+            return err(new Error("Coordenador não pode estar vinculado a uma equipe."));
+        }
+
+        return ok();
     }
 
-    public get id(): string {
-        return this._id;
+    static create(input: CreateUserInput): Result<User> {
+        const user = new User({
+            id: crypto.randomUUID(),
+            name: input.name.trim(),
+            email: input.email.trim(),
+            registration: input.registration.trim(),
+            passwordHash: input.passwordHash,
+            role: input.role ?? UserRole.MEMBER,
+            teamId: input.teamId ?? null,
+            mustChangePassword: true,
+            isActive: true,
+            createdAt: input.now,
+            updatedAt: input.now,
+        });
+
+        const validation = user.validate();
+        if (!validation.success) return err(validation.error);
+
+        return ok(user);
     }
 
-    public set id(id: string) {
-        this._id = id;
+    static restore(props: UserProps): User {
+        return new User(props);
     }
 
-    public get name(): string {
-        return this._name;
+    get id() { return this.props.id; }
+    get name() { return this.props.name; }
+    get email() { return this.props.email; }
+    get registration() { return this.props.registration; }
+    get passwordHash() { return this.props.passwordHash; }
+    get role() { return this.props.role; }
+    get teamId() { return this.props.teamId; }
+    get mustChangePassword() { return this.props.mustChangePassword; }
+    get isActive() { return this.props.isActive; }
+    get createdAt() { return this.props.createdAt; }
+    get updatedAt() { return this.props.updatedAt; }
+
+    isCoordinator() {
+        return this.props.role === UserRole.COORDINATOR;
     }
 
-    public set name(name: string) {
-        this._name = name;
+    updateProfile(data: UpdateUserProfileInput, now: Date): Result<void> {
+        const name = data.name?.trim() ?? this.props.name;
+        const email = data.email?.trim() ?? this.props.email;
+        const registration = data.registration?.trim() ?? this.props.registration;
+
+        if (name.length === 0) return err(new Error("Nome é obrigatório."));
+        if (email.length === 0) return err(new Error("E-mail é obrigatório."));
+        if (registration.length === 0) return err(new Error("Matrícula é obrigatória."));
+
+        this.props.name = name;
+        this.props.email = email;
+        this.props.registration = registration;
+        this.props.updatedAt = now;
+        return ok();
     }
 
-    public get passwordHash(): string {
-        return this._passwordHash;
+    changePassword(newPasswordHash: string, now: Date): Result<void> {
+        if (newPasswordHash.length === 0) return err(new Error("Senha é obrigatória."));
+
+        this.props.passwordHash = newPasswordHash;
+        this.props.mustChangePassword = false;
+        this.props.updatedAt = now;
+        return ok();
     }
 
-    public set passwordHash(passwordHash: string) {
-        this._passwordHash = passwordHash;
+    changeRole(role: UserRole, now: Date): Result<void> {
+        if (role === UserRole.COORDINATOR && this.props.teamId !== null) {
+            return err(new Error("Remova o usuário da equipe antes de torna-lo coordenador"));
+        }
+
+        this.props.role = role;
+        this.props.updatedAt = now;
+        return ok();
     }
 
-    public get isWorking(): boolean {
-        return this._isWorking;
+    joinTeam(teamId: string, now: Date): Result<void> {
+        if (!this.props.isActive) return err(new Error("Usuário inativo não pode entrar em uma equipe."));
+        if (this.isCoordinator()) return err(new Error("Coordenador não pode estar vinculado a uma equipe."));
+
+        this.props.teamId = teamId;
+        this.props.updatedAt = now;
+        return ok();
     }
 
-    public set isWorking(isWorking: boolean) {
-        this._isWorking = isWorking;
+    leaveTeam(now: Date): void {
+        this.props.teamId = null;
+        this.props.updatedAt = now;
     }
 
-    public get isActive(): boolean {
-        return this._isActive;
+    deactivate(now: Date): Result<void> {
+        if (!this.props.isActive) return err(new Error("Usuário já está inativo."));
+
+        this.props.isActive = false;
+        this.props.updatedAt = now;
+        return ok();
     }
 
-    public set isActive(isActive: boolean) {
-        this._isActive = isActive;
+    reactivate(now: Date): Result<void> {
+        if (this.props.isActive) return err(new Error("Usuário já está ativo."));
+
+        this.props.isActive = true;
+        this.props.updatedAt = now;
+        return ok();
     }
 
-    public get role(): ROLES {
-        return this._role;
-    }
-
-    public set role(role: ROLES) {
-        this._role = role;
-    }
-
-    public get category(): CATEGORY | null {
-        return this._category;
-    }
-
-    public set category(category: CATEGORY | null) {
-        this._category = category;
-    }
-
-    public static fromPersistence(data: { id: string; name: string; passwordHash: string; isActive: boolean; role: string; category: string | null}): User {
-        const user = new User(data.name, data.passwordHash, data.category as CATEGORY);
-        user.id = data.id;
-        user.isActive = data.isActive;
-        user.role = data.role as ROLES;
-        return user;
+    toPersistence(): UserProps {
+        return { ...this.props };
     }
 }
