@@ -1,46 +1,39 @@
-import bcrypt from 'bcryptjs';
-import { prisma } from "../src/database/prisma.js"
+import { prisma } from "../src/database/prisma.js";
 import { env } from "../src/config/env.js";
-import { ROLES, User } from '../src/model/User.js';
+import { User } from "../src/model/User.js";
+import { UserRole } from "../src/model/role.js";
+import { PasswordService } from "../src/service/password.service.js";
 
 async function main() {
-    const ModeratorPasswordHash = await bcrypt.hash(env.MODERATOR_PASSWORD, 10);
-    const TimeClockPasswordHash = await bcrypt.hash(env.TIME_CLOCK_PASSWORD, 10);
+    const passwordService = new PasswordService();
+    const passwordHash = await passwordService.hash(env.COORDINATOR_PASSWORD);
 
-    const moderator = new User(env.MODERATOR_NAME, ModeratorPasswordHash);
-    const timeClock = new User(env.TIME_CLOCK_NAME, TimeClockPasswordHash);
-    moderator.role = ROLES.MODERATOR;
-    timeClock.role = ROLES.TIME_CLOCK;
-
-    await prisma.user.upsert({
-        where: {
-            name: moderator.name,
-        },
-        update: {},
-        create: {
-            id: moderator.id,
-            name: moderator.name,
-            passwordHash: moderator.passwordHash,
-            isActive: moderator.isActive,
-            role: moderator.role,
-            category: moderator.category,
-        },
+    const result = User.create({
+        name: env.COORDINATOR_NAME,
+        email: env.COORDINATOR_EMAIL,
+        registration: env.COORDINATOR_REGISTRATION,
+        passwordHash,
+        role: UserRole.COORDINATOR,
+        now: new Date(),
     });
 
+    if (!result.success) throw result.error;
+    if (!result.data) throw new Error("Falha ao criar o coordenador.");
+
+    const coordinator = result.data.toPersistence();
+
     await prisma.user.upsert({
-        where: {
-            name: timeClock.name
-        },
+        where: { email: coordinator.email },
         update: {},
-        create: {
-            id: timeClock.id,
-            name: timeClock.name,
-            passwordHash: timeClock.passwordHash,
-            isActive: timeClock.isActive,
-            role: timeClock.role,
-            category: timeClock.category,
-        },
+        create: coordinator,
     });
+
+    console.log(`Coordenador "${coordinator.name}" garantido no banco.`);
 }
 
-main().catch(console.error).finally(() => prisma.$disconnect());
+main()
+    .catch((error) => {
+        console.error(error);
+        process.exitCode = 1;
+    })
+    .finally(() => prisma.$disconnect());
