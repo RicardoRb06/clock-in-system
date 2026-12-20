@@ -1,63 +1,87 @@
+import { type Result, ok, err } from "../utils/result.js";
+
+export interface TimeEntryProps {
+    id: string;
+    userId: string;
+    clockIn: Date;
+    clockOut: Date | null;
+    clockInTerminalId: string;
+    clockOutTerminalId: string | null;
+}
+
+export type CreateTimeEntryInput = {
+    userId: string;
+    terminalId: string;
+    now: Date;
+};
+
 export class TimeEntry {
-    private _id: string;
-    private _userId: string;
-    private _clockIn: Date;
-    private _clockOut: Date | null;
 
-    constructor(userId: string, clockIn: Date) {
-        this._id = crypto.randomUUID();
-        this._userId = userId;
-        this._clockIn = clockIn;
-        this._clockOut = null;
+    private constructor(private props: TimeEntryProps) {}
+
+    private validate(): Result<void> {
+        if (this.props.userId.length === 0) return err(new Error("Usuário é obrigatório."));
+        if (this.props.clockInTerminalId.length === 0) return err(new Error("Terminal de entrada é obrigatório."));
+
+        return ok();
     }
 
-    public get id(): string {
-        return this._id;
+    static create(input: CreateTimeEntryInput): Result<TimeEntry> {
+        const entry = new TimeEntry({
+            id: crypto.randomUUID(),
+            userId: input.userId,
+            clockIn: input.now,
+            clockOut: null,
+            clockInTerminalId: input.terminalId,
+            clockOutTerminalId: null,
+        });
+
+        const validation = entry.validate();
+        if (!validation.success) return err(validation.error);
+
+        return ok(entry);
     }
 
-    public set id(id: string) {
-        this._id = id;
+    static restore(props: TimeEntryProps): TimeEntry {
+        return new TimeEntry(props);
     }
 
-    public get userId(): string {
-        return this._userId;
+    get id() { return this.props.id; }
+    get userId() { return this.props.userId; }
+    get clockIn() { return this.props.clockIn; }
+    get clockOut() { return this.props.clockOut; }
+    get clockInTerminalId() { return this.props.clockInTerminalId; }
+    get clockOutTerminalId() { return this.props.clockOutTerminalId; }
+
+    isOpen(): boolean {
+        return this.props.clockOut === null;
     }
 
-    public set userId(userId: string) {
-        this._userId = userId;
+    clockOutAt(terminalId: string, now: Date): Result<void> {
+        if (!this.isOpen()) return err(new Error("Ponto já está fechado."));
+        if (now.getTime() < this.props.clockIn.getTime()) return err(new Error("Saída não pode ser anterior à entrada."));
+
+        this.props.clockOut = now;
+        this.props.clockOutTerminalId = terminalId;
+        return ok();
     }
 
-    public get clockIn(): Date {
-        return this._clockIn;
+    closeAutomatically(now: Date): Result<void> {
+        if (!this.isOpen()) return err(new Error("Ponto já está fechado."));
+        if (now.getTime() < this.props.clockIn.getTime()) return err(new Error("Saída não pode ser anterior à entrada."));
+
+        this.props.clockOut = now;
+        this.props.clockOutTerminalId = null;
+        return ok();
     }
 
-    public set clockIn(clockIn: Date) {
-        this._clockIn = clockIn;
+    getDuration(): number | null {
+        if (this.props.clockOut === null) return null;
+
+        return (this.props.clockOut.getTime() - this.props.clockIn.getTime()) / 1000;
     }
 
-    public get clockOut(): Date | null {
-        return this._clockOut;
-    }
-
-    public set clockOut(clockOut: Date | null) {
-        this._clockOut = clockOut;
-    }
-
-    public getDuration(): number | null {
-        if(this._clockOut === null) {
-            return null;
-        }
-
-        const duration = (this._clockOut.getTime() - this._clockIn.getTime()) / 1000;
-
-        return duration;
-    }
-
-    public static fromPersistence(data: { id: string, userId: string, clockIn: Date, clockOut: Date | null }): TimeEntry {
-        const timeEntry = new TimeEntry(data.userId, new Date(data.clockIn));
-        timeEntry._id = data.id;
-        timeEntry._clockOut = data.clockOut ? new Date(data.clockOut) : null;   
-
-        return timeEntry;
+    toPersistence(): TimeEntryProps {
+        return { ...this.props };
     }
 }
