@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { authController } from '../controller/auth.controller.js';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { validate } from '../middlewares/validate.middleware.js';
-import { LoginRequestSchema, RegisterRequestSchema } from '../dto/auth.dto.js';
+import { LoginRequestSchema } from '../dto/auth/login.dto.js';
+import { RegisterRequestSchema } from '../dto/auth/register.dto.js';
 
 export function createAuthRoutes(): Router {
     const router: Router = Router();
