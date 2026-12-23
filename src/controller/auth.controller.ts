@@ -1,19 +1,25 @@
 import type { Request, Response } from 'express';
-import type { AuthService } from "../service/auth.service.js";
 import { complete, fail } from '../utils/result.js';
 import { AUTH_COOKIE_NAME, AUTH_COOKIE_OPTIONS } from '../config/cookies.js';
-import { authService } from "../service/auth.service.js";
+import type { LoginUseCase } from '../use-case/auth/login.use-case.js';
+import { RegisterUseCase } from '../use-case/auth/register.use-case.js';
+import type { MeUseCase } from '../use-case/auth/me.use-case.js';
 
 export class AuthController {
-    private authService: AuthService;
 
-    constructor(authService: AuthService) {
-        this.authService = authService;
+    private loginUseCase: LoginUseCase;
+    private registerUseCase: RegisterUseCase;
+    private meUseCase: MeUseCase;
+
+    constructor(loginUseCase: LoginUseCase, registerUseCase: RegisterUseCase, meUseCase: MeUseCase) {
+        this.loginUseCase = loginUseCase;
+        this.registerUseCase = registerUseCase;
+        this.meUseCase = meUseCase;
     }
 
     public async register(req: Request, res: Response) {
         const data = req.body;
-        const result = await this.authService.register(data.name, data.password, data.category);
+        const result = await this.registerUseCase.execute({ name: data.name, email: data.email, registration: data.registration, role: data.role, teamId: data.teamId });
 
         if(!result.success) {
             return fail(res, 400, result.error);
@@ -27,7 +33,7 @@ export class AuthController {
 
     public async login(req: Request, res: Response) {
         const data = req.body;
-        const result = await this.authService.login(data.name, data.password);
+        const result = await this.loginUseCase.execute({ email: data.name, password: data.password });
 
         if(!result.success) {
             return fail(res, 400, result.error);
@@ -49,18 +55,12 @@ export class AuthController {
 
 
     public async me(req: Request, res: Response) {
-        const result = await this.authService.me(req.user.id);
+        const result = await this.meUseCase.execute(req.user.id);
 
         if(!result.success) {
             return fail(res, 400, result.error);
         }
 
-        if(!result.data) {
-            return fail(res, 500, new Error("Erro inesperado no servidor"));
-        }
-
-        return complete(res, 201, { name: result.data.name, role: result.data.role, category: result.data.category  });
+        return complete(res, 201, { name: result.data.name, role: result.data.role, teamId: result.data.teamId, mustChangePassword: result.data.mustChangePassword  });
     }
 }
-
-export const authController = new AuthController(authService);
