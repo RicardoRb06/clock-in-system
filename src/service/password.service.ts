@@ -12,7 +12,7 @@ export class PasswordService {
         return await bcrypt.compare(password, hash);
     }
 
-    async generateDefaultPassword(registration: string): Promise<string>  {
+    generateDefaultPassword(registration: string): string  {
         return registration;
     }
 
