@@ -1,18 +1,15 @@
 import type { Request, Response } from 'express';
 
 
-export type Result<T, E = Error> = 
-    | {success: true; data?: T}
+export type Result<T, E = Error> =
+    | {success: true; data: T}
     | {success: false; error: E};
 
 
-export function ok<T>(data?: T): Result<T> {
-    if(data) {
-        return { success: true, data: data};
-    }
-
-    return { success: true };
-    
+export function ok(): Result<void>;
+export function ok<T>(data: T): Result<T>;
+export function ok(data?: unknown): Result<unknown> {
+    return { success: true, data: data };
 }
 
 export function err(error: Error): Result<never> {
