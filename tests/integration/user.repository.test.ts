@@ -138,7 +138,7 @@ describe("UserRepository", () => {
 
             expect(result.success).toBe(true);
             if (result.success) {
-                expect(result.data!.map((user) => user.name)).toEqual(["Amanda", "Bruno"]);
+                expect(result.data.map((user) => user.name)).toEqual(["Amanda", "Bruno"]);
             }
         });
 
@@ -153,8 +153,8 @@ describe("UserRepository", () => {
             expect(firstPage.success).toBe(true);
             expect(secondPage.success).toBe(true);
             if (firstPage.success && secondPage.success) {
-                expect(firstPage.data!).toHaveLength(30);
-                expect(secondPage.data!).toHaveLength(1);
+                expect(firstPage.data).toHaveLength(30);
+                expect(secondPage.data).toHaveLength(1);
             }
         });
     });

@@ -61,7 +61,7 @@ export class TimeEntryService {
 
         if (!findResult.success) return err(findResult.error);
         
-        const entries = findResult.data ?? [];
+        const entries = findResult.data;
 
         const totalMs = entries.reduce((acc, entry) => {
             if (!entry.clockOut) return acc;

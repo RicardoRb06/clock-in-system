@@ -44,7 +44,7 @@ export class UserService {
 
         if(!result.success) return err(result.error);
 
-        return ok(result.data ?? "Nenhum usuário encontrado");
+        return ok(result.data);
     }
 }
 
